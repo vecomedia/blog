@@ -16,6 +16,8 @@ readTime: "5 min"
 
 Ich wollte ein kleines Tool, um meine eigenen Aufgaben – Refactorings, Organisatorisches, Programmieraufgaben – nicht mehr in einer losen Notiz-App zu sammeln, sondern in einem echten Board mit Spalten und Drag-and-Drop. Quasi ein eigenes privates **DevBoard**: SvelteKit im Backend und Frontend, Zod für die Validierung, und eine simple JSON-Datei als Speicher. Kein Framework-Overkill, pragmatische Architektur.
 
+https://github.com/vecomedia/devboard
+
 ### Datenmodell mit Zod
 
 Der erste Schritt war, die Form eines Tasks zu definieren – und zwar nicht als TypeScript-Interface, sondern als Zod-Schema, aus dem sich der Typ automatisch ableiten lässt. So existiert die Form nur an einer Stelle:

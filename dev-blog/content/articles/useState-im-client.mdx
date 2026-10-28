@@ -1,0 +1,111 @@
+---
+title: "useState im client"
+slug: "nextjs-server-client-components-usestate-fehler"
+publishedAt: "2026-09-24"
+date: "2026-09-24"
+featured: false
+tags: ["nextjs", "react", "typescript"]
+excerpt: "Warum onClick-Handler und useState in Next.js App Router nicht funktionieren – und wie die klare Aufteilung in Server- und Client-Komponenten das Problem löst."
+image: "https://images.unsplash.com/photo-1516259762381-22954d7d3ad2?fm=jpg&q=60&w=3000&auto=format&fit=crop"
+imageAlt: "Bildschirm mit farbig hervorgehobenem JavaScript-Quellcode"
+category: "Next.js"
+readTime: "5 min"
+---
+
+## Das Problem: Ein Filter, der sich nicht filtern lässt
+
+Beim Erstellen meines Blogs bin ich auf einen Unterschied zwischen SvelteKit und Next.js gestoßen, der mir zunächst nicht ganz intuitiv vorkam.
+
+Aus SvelteKit war ich gewohnt, dass eine Route beispielsweise aus einer +page.svelte für die Oberfläche und einer +page.server.ts für serverseitige Logik besteht. Die Trennung ist dadurch relativ direkt: Die Seite kümmert sich um Darstellung und Interaktion, während die +page.server.ts für serverseitige Aufgaben zuständig ist.
+
+Beim Next.js App Router ist die Struktur etwas anders. Eine page.tsx ist standardmäßig eine Server Component. Möchte ich darin beispielsweise eine Filterleiste mit onClick und useState umsetzen, brauche ich dafür eine Client Component. Diese wird dann innerhalb der Server Component verwendet.
+
+Genau an dieser Stelle bin ich beim Erstellen meines Blogs über einen Laufzeitfehler gestolpert. Ich hatte die Filterfunktion zunächst direkt in meiner Seite mit onClick und useState umgesetzt und dabei die unterschiedliche Aufteilung von Server- und Client-Komponenten in Next.js nicht berücksichtigt.
+
+Im Vergleich zu SvelteKit musste ich also nicht nur zwischen einer +page.svelte und einer +page.server.ts unterscheiden, sondern die Server-/Client-Grenze bei Next.js auf Ebene der einzelnen Komponenten berücksichtigen. Das war für mich eine interessante Umstellung, weil die Struktur auf den ersten Blick ähnlich wirkt, die Verantwortlichkeiten aber anders verteilt sind.
+
+> onFilterChange is not a function
+
+Der Fehler taucht scheinbar an der Stelle auf, an der die Funktion aufgerufen wird. Der eigentliche Fehler liegt aber woanders.
+
+### 1. Die Ursache: Server Component trifft auf `useState`
+
+Im Next.js App Router ist jede Komponente standardmäßig eine **Server Component**. Sie läuft ausschließlich auf dem Server, kann `async` sein und Daten direkt laden – aber sie hat keine Verbindung mehr zum Browser, sobald sie einmal zu HTML gerendert wurde. Es gibt für sie kein „danach", in dem sich etwas ändern könnte.
+
+`useState` dagegen ist ein React-Hook, der genau das braucht: einen Ort im Browser, an dem Zustand über die Zeit gehalten und bei Änderungen neu gerendert wird. Landet `useState` versehentlich in einer Server Component (zum Beispiel weil die Hauptkomponente `async function Home()` ist), entsteht kein Zustand, der wirklich funktioniert. Der State-Setter, der weitergereicht wird, ist am Ende keine echte Funktion – daher der Fehler beim Aufruf.
+
+Deshalb reicht es auch nicht, `useState` einfach in dieselbe Datei zu schreiben, die zusätzlich Daten vom Server lädt (z. B. über mehrere `fetch`-Aufrufe in einer `async`-Funktion). Eine Datei ist entweder für den Server oder für den Client zuständig – nicht für beides gleichzeitig.
+
+### 2. Die Lösung: Aufteilen in Server- und Client-Komponente
+
+Die Trennung erfolgt über zwei Dateien mit klar getrennter Verantwortung.
+
+Die **Server Component** bleibt zuständig fürs Laden der Daten und hat keinerlei Interaktivität:
+
+```tsx
+// app/page.tsx
+import { HomeClient } from "@/lib/components/layout/HomeClient";
+
+async function getPosts() {
+  // Datenabruf, z. B. über fetch oder eine API-Funktion
+  // ...
+  return { posts, error };
+}
+
+export default async function Home() {
+  const { posts, error } = await getPosts();
+  return <HomeClient posts={posts} error={error} />;
+}
+```
+
+Die **Client Component** übernimmt die Interaktivität. Sie wird durch die Direktive `"use client"` ganz oben in der Datei markiert und bekommt die bereits geladenen Daten als Props:
+
+```tsx
+// lib/components/layout/HomeClient.tsx
+"use client";
+
+import { useState } from "react";
+import { Header, type ArticleFilter } from "@/lib/components/layout/header";
+
+export function HomeClient({ posts, error }) {
+  const [filter, setFilter] = useState<ArticleFilter>("all");
+
+  const filteredPosts = posts.filter((p) => {
+    if (filter === "all") return true;
+    return filter === "external" ? p.source === "extern" : p.source === "eigen";
+  });
+
+  return (
+    <>
+      <Header
+        totalCount={posts.length}
+        activeFilter={filter}
+        onFilterChange={setFilter}
+      />
+      {/* restliches Markup */}
+    </>
+  );
+}
+```
+
+Damit fließen Daten in eine Richtung: Der Server lädt und übergibt fertige Daten als Props, der Client übernimmt Zustand und Nutzerinteraktion. `setFilter` ist jetzt ein echter State-Setter, und der `onClick`-Handler im Button funktioniert wie erwartet.
+
+### 3. Header-Komponente entsprechend anpassen
+
+Damit die Filter-Buttons tatsächlich etwas bewirken, braucht die `Header`-Komponente zwei zusätzliche Props: den aktuell aktiven Filter und eine Callback-Funktion, um ihn zu ändern.
+
+```tsx
+interface HeaderProps {
+  totalCount: number;
+  externalCount: number;
+  internalCount: number;
+  activeFilter: ArticleFilter;
+  onFilterChange: (filter: ArticleFilter) => void;
+}
+```
+
+Die drei Buttons lassen sich dann aus einem Array generieren statt sie einzeln zu duplizieren, und der aktive Zustand wird über einen einfachen Vergleich (`activeFilter === key`) gesteuert statt fest in die CSS-Klassen eines einzelnen Buttons geschrieben zu sein.
+
+## Fazit
+
+Die Faustregel für den App Router: Eine Datei ist entweder für den Server (Datenbeschaffung, `async`, keine Hooks) oder für den Client (`"use client"`, Hooks, Event-Handler) zuständig – nie für beides. Tritt ein Fehler wie „X is not a function" bei einem Prop auf, das eigentlich ein State-Setter oder Callback sein sollte, lohnt sich als Erstes der Blick darauf, ob die Komponente, die den State hält, tatsächlich als Client Component markiert ist.
