@@ -48,7 +48,7 @@ function mapToBlogPost(article: GNewsArticle, category: string): BlogPost {
     readTime: estimateReadTime(article.content),
     source: "extern",
     url: article.url,
-    tags: [""],
+    tags: [],
   };
 }
 

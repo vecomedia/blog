@@ -58,7 +58,7 @@ export default async function ArticlePage({ params }: Props) {
   const isOwn = frontmatter.source === "eigen";
 
   return (
-    <main className="bg-secondary">
+    <main className="bg-primary">
       {frontmatter.image && (
         <div className="relative h-84 bg-muted md:h-80">
           <img
@@ -77,23 +77,23 @@ export default async function ArticlePage({ params }: Props) {
       >
         <div className="p-8 lg:p-10">
           <div className="mb-6 flex flex-wrap items-center gap-3">          
-              <span className="inline-flex items-center gap-1 bg-accent px-2 py-0.5 font-mono text-[12px] uppercase tracking-[0.22em] text-card">
+              <span className="inline-flex items-center gap-1 bg-accent px-2 py-0.5 font-mono text-[14px] uppercase tracking-[0.22em] text-card">
                 Eigene
               </span>            
             {frontmatter.category && (
-              <span className="font-mono text-[12px] uppercase tracking-[0.18em] text-muted-foreground">
+              <span className="font-mono text-[14px] uppercase tracking-[0.18em] text-muted-foreground">
                 {frontmatter.category}
               </span>
             )}
-            <time className="font-mono text-[12px] tracking-wider text-muted-foreground">
+            <time className="font-mono text-[14px] tracking-wider text-muted-foreground">
               {formatDateDe(frontmatter.publishedAt)}
             </time>
             {frontmatter.readTime && (
               <>
-                <span className="font-mono text-[12px] text-muted-foreground/40">
-                  ·
+                <span className="font-mono text-[14px] text-muted-foreground/40">
+                  Extern
                 </span>
-                <span className="font-mono text-[12px] tracking-wider text-muted-foreground">
+                <span className="font-mono text-[14px] tracking-wider text-muted-foreground">
                   {frontmatter.readTime}
                 </span>
               </>
@@ -117,7 +117,7 @@ export default async function ArticlePage({ params }: Props) {
           <div className="mt-10 flex flex-wrap items-center gap-3 border-t border-border pt-6">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 border px-4 py-2 font-mono text-[12px] uppercase tracking-[0.2em] text-white transition-colors hover:border-accent hover:text-accent"
+              className="inline-flex items-center gap-2 border px-4 py-2 font-mono text-[14px] uppercase tracking-[0.2em] text-white transition-colors hover:border-accent hover:text-accent"
             >
               Zurück zu Notizen
             </Link>
