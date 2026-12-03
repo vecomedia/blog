@@ -29,6 +29,14 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## Writing MDX articles
+
+Local articles live in `content/articles` and use YAML frontmatter for metadata.
+The `image` and `imageAlt` fields define the optional header image. Add optional
+inline images to the `images` list with a unique `id`, `src`, and `alt`, then
+place them in the article body with `<ArticleImage id="your-image-id" />`.
+Captions and links are optional. Image links must use HTTPS or a local path.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.

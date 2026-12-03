@@ -1,0 +1,122 @@
+---
+title: "Defining the ChatArcade MVP: Rock Paper Scissors Inside Twitch"
+slug: "chatarcade-assumptions-and-mvp"
+publishedAt: "2026-12-03"
+date: "2026-12-03"
+featured: false
+tags: ["twitch", "sveltekit", "mvp", "game-architecture", "project-planning"]
+excerpt: "A small chat game quickly becomes an identity and state-management problem. Here are the assumptions behind ChatArcade and the deliberately narrow first version."
+image: "https://plus.unsplash.com/premium_photo-1770646120717-ea8d08c3e0bb?q=80&w=1179&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D"
+imageAlt: "A hand making the rock gesture against a background of colorful sticky notes"
+images:
+  - id: "mvp-map"
+    src: "/images/chatarcade-mvp-map.svg"
+    alt: "Diagram showing Twitch chat and the Extension panel connecting to ChatArcade's Game Service"
+    caption: "The MVP connects chat input and panel interaction to a Game Service trust boundary."
+category: "Twitch"
+readTime: "5 min"
+---
+
+Rock Paper Scissors sounds like a tiny project: accept two choices, compare
+them, show a winner. But putting that game inside Twitch changes the problem.
+The moves come from different places, the players need to be identified, and
+neither player should see the other one's choice too early.
+
+Before adding more features, I wanted to make the first version of ChatArcade
+small enough to explain and specific enough to test.
+
+## The product idea
+
+ChatArcade is a Twitch Extension game. Viewers start or accept a duel through
+chat, then use an Extension panel to submit their move and see the result. A
+SvelteKit and TypeScript app provides the panel, a separate Game Service owns
+authorization and duel state, and shared game logic keeps the rules apart from
+Twitch-specific input. The project source is available on
+[GitHub](https://github.com/vecomedia/chatArcade).
+
+The point is not to build a general-purpose game platform. It is to make one
+complete, understandable game round work in the place where the community is
+already chatting.
+
+<ArticleImage id="mvp-map" />
+
+## The assumptions I wanted to test
+
+**Chat can start a game, but it does not have to do everything.** Chat commands
+are a natural way to challenge and accept an opponent. They cannot open the
+Extension panel for a viewer, though, so the player still needs to open the
+panel and choose a move there.
+
+**A loaded panel does not automatically know who its viewer is.** Twitch
+authorization and identity sharing are separate steps. The Extension JWT may
+not include a user ID until the viewer approves identity sharing, so the
+service needs a clear path for a valid session that is not yet linked to a
+player.
+
+**The browser is not the authority.** The panel can forward Twitch's
+short-lived JWT, but the Game Service must verify it. The Extension secret
+belongs on the server, not in frontend configuration. A page that renders in a
+regular browser is also not proof that Twitch has supplied an authorized
+Extension context.
+
+**A channel can have more than one game in progress.** Looking up the newest
+duel for a channel is not enough when several viewers are playing. The game
+needs to be scoped to both the Twitch channel and the authenticated player.
+
+**Hidden choices should stay hidden in the response.** Hiding an opponent's
+move with CSS would still send that move to the browser. The service should
+return a player's own progress without exposing the other choice until the
+duel is resolved.
+
+These are not just implementation details. Each one affects what the viewer
+sees, what the service is allowed to trust, and how we know a round is working.
+
+## The first MVP
+
+The minimum useful version is one end-to-end duel:
+
+1. A viewer starts a challenge or accepts one in Twitch chat.
+2. Both players open the channel's ChatArcade panel.
+3. Twitch authorization and identity sharing let the service associate each
+   panel session with the right player.
+4. Each player submits Rock, Paper, or Scissors through the panel.
+5. The service keeps the opponent's choice private until both moves are in,
+   then returns the result.
+
+For this first cut, the panel can poll for a viewer's own duel rather than
+introducing a real-time transport. Polling every three seconds is the current
+project choice, not a Twitch requirement. Optional whisper support is a
+separate integration; it is not required for panel-based move submission.
+
+I would call this MVP successful when a complete round works inside Twitch,
+two viewers in the same channel cannot see or overwrite each other's duel, and
+an unresolved choice is absent from the response—not merely hidden in the UI.
+Opening the panel directly in a standalone browser can help check rendering,
+but it cannot validate Twitch authorization.
+
+## What stays out for now
+
+The first version does not need leaderboards, match history, multiple game
+modes, real-time sockets, or a broad chat-bot feature set. Those may be useful
+later, but they do not prove the core loop. Nor does a working local route
+prove that the Extension is ready for public release.
+
+The project is still in development. The documented implementation covers the
+panel, backend JWT verification, player-and-channel-scoped duel lookup, move
+submission, and privacy-shaped game state. A fresh end-to-end check inside
+Twitch is still needed before treating the whole flow as verified. The
+Developer Console's configured panel URL should also be confirmed; the project
+supports `/panel.html` and `/game`, and documentation has not always named the
+same one as primary.
+
+## What I learned from defining the boundary
+
+The smallest useful MVP is not necessarily the one with the fewest screens.
+For ChatArcade, the hard part is making one round trustworthy: the right
+viewer, in the right channel, sees only the information they should see.
+Keeping that boundary clear gives the next articles a useful order: first the
+panel's Twitch lifecycle, then backend JWT verification and identity sharing,
+and later the game-state and polling decisions.
+
+The aim is modest: one game, one channel context, one complete round—and a
+clear way to tell whether it actually works.
