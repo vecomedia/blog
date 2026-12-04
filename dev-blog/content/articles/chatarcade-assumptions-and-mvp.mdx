@@ -4,119 +4,229 @@ slug: "chatarcade-assumptions-and-mvp"
 publishedAt: "2026-12-03"
 date: "2026-12-03"
 featured: false
-tags: ["twitch", "sveltekit", "mvp", "game-architecture", "project-planning"]
-excerpt: "A small chat game quickly becomes an identity and state-management problem. Here are the assumptions behind ChatArcade and the deliberately narrow first version."
+tags: ["twitch", "sveltekit", "typescript", "mvp", "game-architecture"]
+excerpt: "Building a chat game involves more than comparing two choices. I started by breaking ChatArcade into components, defining their responsibilities, and deciding what the first playable version actually needed."
 image: "https://plus.unsplash.com/premium_photo-1770646120717-ea8d08c3e0bb?q=80&w=1179&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D"
 imageAlt: "A hand making the rock gesture against a background of colorful sticky notes"
 images:
   - id: "mvp-map"
     src: "/images/chatarcade-mvp-map.svg"
     alt: "Diagram showing Twitch chat and the Extension panel connecting to ChatArcade's Game Service"
-    caption: "The MVP connects chat input and panel interaction to a Game Service trust boundary."
+    caption: "Chat commands and Extension interactions enter the system through different paths but share the same game state."
 category: "Twitch"
-readTime: "5 min"
+readTime: "7 min"
 ---
 
-Rock Paper Scissors sounds like a tiny project: accept two choices, compare
-them, show a winner. But putting that game inside Twitch changes the problem.
-The moves come from different places, the players need to be identified, and
-neither player should see the other one's choice too early.
+Rock Paper Scissors is one of those games that sounds almost too simple to turn into a software project. Three possible choices, two players, one result.
 
-Before adding more features, I wanted to make the first version of ChatArcade
-small enough to explain and specific enough to test.
+But putting the game inside Twitch introduces a few complications. Players interact through different interfaces, their identities come from Twitch, and the backend needs to manage several games without accidentally exposing information between players.
 
-## The product idea
+I initially approached ChatArcade as a small Twitch Extension project. Pretty quickly, I realized that the interesting part wasn't implementing Rock Paper Scissors itself. It was figuring out how the different parts of the application should communicate and where responsibilities should live.
 
-ChatArcade is a Twitch Extension game. Viewers start or accept a duel through
-chat, then use an Extension panel to submit their move and see the result. A
-SvelteKit and TypeScript app provides the panel, a separate Game Service owns
-authorization and duel state, and shared game logic keeps the rules apart from
-Twitch-specific input. The project source is available on
-[GitHub](https://github.com/vecomedia/chatArcade).
+Before adding more games or features, I wanted to get one complete round working reliably.
 
-The point is not to build a general-purpose game platform. It is to make one
-complete, understandable game round work in the place where the community is
-already chatting.
+## Starting with the architecture
+
+I didn't want the game rules to become tightly coupled to Twitch-specific functionality.
+
+A Twitch Extension has its own lifecycle, authentication mechanism and user interface. The actual game, however, shouldn't need to know whether a player submitted a choice through a Twitch panel or another interface.
+
+That led me to separate ChatArcade into a few components:
+
+| Component | Responsibility |
+|---|---|
+| SvelteKit Extension | Displays the game and handles player interaction. |
+| Chat Bot | Receives commands and manages challenge-related interactions. |
+| Game Service | Handles authorization, requests and game state. |
+| Game Core | Contains the game rules and duel management logic. |
+| Shared Types | Defines the data structures used across the application. |
+
+The frontend uses SvelteKit, Svelte 5 and TypeScript. The Game Service is a separate Node.js application, also written in TypeScript.
+
+Both live in an npm workspaces monorepo. This makes it possible to keep the applications separate while sharing game-related types and validation schemas.
+
+I also wanted the game logic to remain independent of Twitch. Resolving a round should not require an Extension token, a chat connection or a browser.
+
+For example, the basic game rules are straightforward:
+
+```ts
+const CHOICES = [
+  'rock',
+  'paper',
+  'scissors'
+] as const;
+
+type Choice = typeof CHOICES[number];
+```
+
+The `resolveRound()` function handles the actual comparison. The surrounding application is responsible for determining who is allowed to submit a choice and when the result can be revealed.
+
+Keeping those responsibilities separate makes the game easier to test and leaves room for additional games later.
+
+## How a duel moves through the system
+
+The first MVP focuses on one interaction: two viewers playing a Rock Paper Scissors duel.
+
+The flow starts in Twitch chat, but the players make their actual moves inside the Extension panel.
+
+A simplified round looks like this:
+
+1. A viewer challenges another player through a chat command.
+2. The Chat Handler processes the command and creates a duel.
+3. The opponent accepts the challenge.
+4. Both players open the ChatArcade Extension panel.
+5. Each panel establishes its authorized viewer context with the Game Service.
+6. Both players independently submit their choices.
+7. The Game Service updates the duel state.
+8. Once both choices have been submitted, the game result is calculated and made available to the players.
+
+The important detail here is that chat and the Extension panel have different responsibilities.
+
+Chat is useful for initiating interactions and communicating with the community. The panel provides a private place for submitting moves.
+
+I didn't want to force the entire game into chat commands when the Extension already provides an interface for that purpose.
 
 <ArticleImage id="mvp-map" />
 
-## The assumptions I wanted to test
+## Modeling a duel instead of just comparing choices
 
-**Chat can start a game, but it does not have to do everything.** Chat commands
-are a natural way to challenge and accept an opponent. They cannot open the
-Extension panel for a viewer, though, so the player still needs to open the
-panel and choose a move there.
+One decision that influenced the implementation was treating a duel as a stateful object.
 
-**A loaded panel does not automatically know who its viewer is.** Twitch
-authorization and identity sharing are separate steps. The Extension JWT may
-not include a user ID until the viewer approves identity sharing, so the
-service needs a clear path for a valid session that is not yet linked to a
-player.
+A game isn't simply two choices being compared. It has a lifecycle: someone creates a challenge, another player accepts it, both submit their moves, and eventually the game reaches a final state.
 
-**The browser is not the authority.** The panel can forward Twitch's
-short-lived JWT, but the Game Service must verify it. The Extension secret
-belongs on the server, not in frontend configuration. A page that renders in a
-regular browser is also not proof that Twitch has supplied an authorized
-Extension context.
+The duel therefore needs to represent more than its result.
 
-**A channel can have more than one game in progress.** Looking up the newest
-duel for a channel is not enough when several viewers are playing. The game
-needs to be scoped to both the Twitch channel and the authenticated player.
+For example, its status can be:
 
-**Hidden choices should stay hidden in the response.** Hiding an opponent's
-move with CSS would still send that move to the browser. The service should
-return a player's own progress without exposing the other choice until the
-duel is resolved.
+```ts
+type DuelStatus =
+  | 'pending'
+  | 'active'
+  | 'completed'
+  | 'rejected'
+  | 'cancelled'
+  | 'expired';
+```
 
-These are not just implementation details. Each one affects what the viewer
-sees, what the service is allowed to trust, and how we know a round is working.
+The duel also stores its participants, choices and timestamps.
 
-## The first MVP
+```ts
+type Duel = {
+  id: string;
+  challenger: DuelPlayer;
+  opponent: DuelPlayer;
+  status: DuelStatus;
+  choices: Partial<
+    Record<'challenger' | 'opponent', Choice>
+  >;
+  result?: DuelResult;
+  createdAt: number;
+  expiresAt: number;
+};
+```
 
-The minimum useful version is one end-to-end duel:
+This gives the Game Service a clear way to determine which operations are allowed.
 
-1. A viewer starts a challenge or accepts one in Twitch chat.
-2. Both players open the channel's ChatArcade panel.
-3. Twitch authorization and identity sharing let the service associate each
-   panel session with the right player.
-4. Each player submits Rock, Paper, or Scissors through the panel.
-5. The service keeps the opponent's choice private until both moves are in,
-   then returns the result.
+For example, a player shouldn't be able to submit a move to a duel that has already expired or been cancelled.
 
-For this first cut, the panel can poll for a viewer's own duel rather than
-introducing a real-time transport. Polling every three seconds is the current
-project choice, not a Twitch requirement. Optional whisper support is a
-separate integration; it is not required for panel-based move submission.
+It also makes it easier to handle multiple duels in the same Twitch channel.
 
-I would call this MVP successful when a complete round works inside Twitch,
-two viewers in the same channel cannot see or overwrite each other's duel, and
-an unresolved choice is absent from the response—not merely hidden in the UI.
-Opening the panel directly in a standalone browser can help check rendering,
-but it cannot validate Twitch authorization.
+A channel ID alone isn't enough to identify a player's active game. Two viewers could be playing different duels simultaneously. The service therefore needs to scope game lookups to both the channel and the authenticated player.
 
-## What stays out for now
+This is one reason I introduced a dedicated `DuelManager` rather than putting all the game-related logic directly into the chat handler or API routes.
 
-The first version does not need leaderboards, match history, multiple game
-modes, real-time sockets, or a broad chat-bot feature set. Those may be useful
-later, but they do not prove the core loop. Nor does a working local route
-prove that the Extension is ready for public release.
+## The authentication boundary matters
 
-The project is still in development. The documented implementation covers the
-panel, backend JWT verification, player-and-channel-scoped duel lookup, move
-submission, and privacy-shaped game state. A fresh end-to-end check inside
-Twitch is still needed before treating the whole flow as verified. The
-Developer Console's configured panel URL should also be confirmed; the project
-supports `/panel.html` and `/game`, and documentation has not always named the
-same one as primary.
+Twitch Extensions introduce another responsibility: identifying the viewer.
 
-## What I learned from defining the boundary
+The panel uses Twitch's Extension Helper to obtain authorization information. It can forward the resulting JWT to the Game Service, but it cannot decide whether the token is trustworthy.
 
-The smallest useful MVP is not necessarily the one with the fewest screens.
-For ChatArcade, the hard part is making one round trustworthy: the right
-viewer, in the right channel, sees only the information they should see.
-Keeping that boundary clear gives the next articles a useful order: first the
-panel's Twitch lifecycle, then backend JWT verification and identity sharing,
-and later the game-state and polling decisions.
+The backend needs to verify the signature using the Extension Secret.
 
-The aim is modest: one game, one channel context, one complete round—and a
-clear way to tell whether it actually works.
+There is also a distinction between the channel context, the viewer's identity and the Extension's authorization state. For example, Twitch's `opaque_user_id` is not the same thing as a public Twitch user ID. Access to additional identity information depends on the Extension's identity-sharing configuration.
+
+This means the service cannot simply assume that every loaded panel represents a fully identified player.
+
+I wanted authentication to be handled at the backend boundary rather than scattering Twitch-specific checks throughout the game logic.
+
+The Extension Secret therefore stays on the server. It is never part of the frontend configuration.
+
+A related detail is that opening the panel in a regular browser is not equivalent to opening it inside Twitch. Local rendering can help with UI development, but it doesn't prove that Twitch authorization or identity sharing is working.
+
+## Keeping player choices private
+
+Another important design decision concerns how game state is returned to the frontend.
+
+Internally, the service needs both choices to calculate the result. However, players shouldn't be able to inspect their opponent's move before submitting their own.
+
+Consider a duel where the challenger has already selected Rock.
+
+The internal state might look like this:
+
+```ts
+{
+  challenger: 'rock',
+  opponent: undefined
+}
+```
+
+The challenger can see that their move has been registered. They don't need to receive any information about the opponent's choice.
+
+This distinction is important because hiding an element in the frontend doesn't make the underlying data private. If the API sends the opponent's move, the information is already exposed.
+
+The Game Service therefore needs to return a public representation of the duel rather than exposing its internal state directly.
+
+In ChatArcade, this separation is handled through the public duel state representation.
+
+It's a relatively small design decision, but it makes the backend responsible for enforcing the actual privacy boundary.
+
+## Keeping the first version deliberately small
+
+There were several features I considered while planning ChatArcade:
+
+- Match history and leaderboards.
+- Additional chat games.
+- Real-time updates through WebSockets.
+- More advanced community interactions.
+- Optional notifications and whisper support.
+
+All of these could make the application more interesting eventually. None of them is necessary to prove that the first game works.
+
+For the initial implementation, I chose a polling-based approach. The panel periodically requests the current state of the viewer's duel. A three-second interval is sufficient for the first iteration and avoids introducing another communication mechanism before it is needed.
+
+This is an implementation choice, not a Twitch requirement.
+
+I also kept optional whisper functionality separate from the core game flow. Players should be able to participate through the Extension panel without depending on private messages.
+
+## What counts as a working MVP?
+
+For me, a successful MVP isn't simply a panel displaying three buttons.
+
+The complete interaction needs to work inside Twitch:
+
+- A challenge can be created and accepted.
+- Both players are associated with the correct channel and identity.
+- Players can submit their moves independently.
+- One player's game state cannot overwrite another player's.
+- Unresolved opponent choices are never exposed through the API.
+- Completed duels produce the correct result.
+
+The implementation has been developed around these responsibilities, but I still distinguish between individual features working locally and the complete flow being verified inside Twitch.
+
+That distinction matters, especially when working with platform-specific authentication.
+
+The Developer Console configuration also needs to remain consistent with the actual panel route. ChatArcade supports both `/panel.html` and `/game`, so the configured Extension URL should be checked rather than assuming that a working local route is sufficient.
+
+## What I would build next
+
+Defining the MVP helped me establish a useful order for the next engineering tasks.
+
+Before expanding the game library, I want to make sure the complete Extension lifecycle is reliable, including authorization and identity sharing.
+
+After that, there are several interesting directions: improving the overlay, adding more community games and making it easier for streamers to configure interactions for their channels.
+
+But those features can build on something that already works.
+
+The biggest lesson from this first iteration is that even a small game benefits from clear boundaries. The game rules, Twitch integration, authentication and player-specific state all have different responsibilities.
+
+Getting those boundaries right is more valuable than adding another game mode before the first one is solid.
