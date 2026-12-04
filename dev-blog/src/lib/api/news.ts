@@ -32,7 +32,7 @@ interface GNewsErrorResponse {
 function estimateReadTime(text: string): string {
   const words = text.split(/\s+/).filter(Boolean).length;
   const minutes = Math.max(1, Math.round(words / 200));
-  return `${minutes} Min.`;
+  return `${minutes} min`;
 }
 
 function mapToBlogPost(article: GNewsArticle, category: string): BlogPost {
@@ -43,7 +43,7 @@ function mapToBlogPost(article: GNewsArticle, category: string): BlogPost {
     excerpt: article.description,
     image: article.image ?? "https://via.placeholder.com/800x500",
     imageAlt: article.title,
-    category,
+    category: category === "ki" ? "AI" : category,
     date: article.publishedAt.split("T")[0], // "2025-09-30T19:38:25Z" -> "2025-09-30"
     readTime: estimateReadTime(article.content),
     source: "extern",
@@ -53,7 +53,7 @@ function mapToBlogPost(article: GNewsArticle, category: string): BlogPost {
 }
 
 /* export async function fetchExternalArticles(
-  query: string = "ki"
+  query: string = "AI"
 ): Promise<BlogPost[]> {
   const apiKey = process.env.GNEWS_API_KEY;
   if (!apiKey) {
@@ -62,7 +62,7 @@ function mapToBlogPost(article: GNewsArticle, category: string): BlogPost {
 
   const params = new URLSearchParams({
     q: query,
-    lang: "de",
+    lang: "en",
 	max: "2",
     apikey: apiKey,
   });
@@ -88,7 +88,7 @@ const NEWS_QUERIES: Record<NewsCategory, string> = {
   development: "Development",
   tech: "Tech",
   linux: "linux",
-  ki: "KI",
+  ki: "AI",
   typescript: "typescript"
 };
 export async function fetchExternalArticles(
@@ -105,7 +105,7 @@ export async function fetchExternalArticles(
 
   const params = new URLSearchParams({
     q: query,
-    lang: "de",
+    lang: "en",
     max: String(limit),
     apikey: apiKey,
   });

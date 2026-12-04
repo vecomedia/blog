@@ -21,9 +21,9 @@ export function Header({
   onFilterChange,
 }: HeaderProps) {
   const filters: { key: ArticleFilter; label: string; count: number }[] = [
-    { key: "all", label: "Alle", count: totalCount },
-    { key: "external", label: "Extern", count: externalCount },
-    { key: "internal", label: "Eigene", count: internalCount },
+    { key: "all", label: "All", count: totalCount },
+    { key: "external", label: "External", count: externalCount },
+    { key: "internal", label: "Local", count: internalCount },
   ];
 
   return (
@@ -31,17 +31,17 @@ export function Header({
       <div className="flex flex-col justify-between gap-8 px-7 py-14 lg:flex-row lg:items-end lg:px-12 lg:py-20">
         <div>
           <p className="mb-4 font-mono text-[12px] uppercase tracking-[0.3em] text-accent">
-            Arbeitsnotizen
+            Field Notes
           </p>
           <h1 className="font-display text-[clamp(3rem,7vw,6rem)] font-bold uppercase leading-[0.9] tracking-tight text-accent-foreground">
-            Artikel &
+            Articles &
             <br />
-            <span className="rainbow-accent text-accent">Notizen</span>
+            <span className="rainbow-accent text-accent">Notes</span>
           </h1>
         </div>
         <p className="max-w-xs pb-1 text-sm leading-relaxed text-primary-foreground/40 font-mono lg:text-right">
-          Eigene Praxisbeiträge und externe Quellen zu Frontend-Architektur,
-          TypeScript, API-Integration und Entwicklungs-Workflows.
+          Practical articles and external sources on frontend architecture,
+          TypeScript, API integration, and development workflows.
         </p>
       </div>
 
@@ -55,13 +55,17 @@ export function Header({
               onClick={() => onFilterChange(key)}
               aria-pressed={isActive}
               className={`${filterButtonBase} ${
-				isActive
-					? "text-accent after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-accent"
-					: "text-primary-foreground/40 hover:text-primary-foreground/70"
-				}`}
+                isActive
+                  ? "text-accent after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-accent"
+                  : "text-primary-foreground/40 hover:text-primary-foreground/70"
+              }`}
             >
               {label}
-              <span className={`ml-2 ${isActive ? "text-accent/70" : "text-primary-foreground/25"}`}>
+              <span
+                className={`ml-2 ${
+                  isActive ? "text-accent/70" : "text-primary-foreground/25"
+                }`}
+              >
                 {count}
               </span>
             </button>

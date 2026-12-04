@@ -25,7 +25,7 @@ async function getPosts(): Promise<{ posts: BlogPost[]; error: string | null }> 
 
   const error =
     externalResult.status === "rejected" && localResult.status === "rejected"
-      ? "Unbekannter Fehler"
+      ? "Unknown error"
       : null;
 
   return { posts, error };

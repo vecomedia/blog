@@ -3,7 +3,10 @@ import { MDXRemote } from "next-mdx-remote/rsc";
 import { getArticleBySlug, getArticleSlugs } from "@/lib/api/mdx";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArticleImageFigure, mdxComponents } from "@/lib/components/ui/mdx-components";
+import {
+  ArticleImageFigure,
+  mdxComponents,
+} from "@/lib/components/ui/mdx-components";
 import { MoreArticles } from "@/lib/components/articles/MoreArticles";
 
 import { fetchExternalArticles } from "@/lib/api/news";
@@ -34,10 +37,10 @@ async function getMorePosts(currentSlug: string): Promise<BlogPost[]> {
   return allPosts.filter((post) => post.slug !== currentSlug);
 }
 
-function formatDateDe(date: string) {
+function formatDateEn(date: string) {
   const d = new Date(date);
   if (isNaN(d.getTime())) return date;
-  return d.toLocaleDateString("de-DE", {
+  return d.toLocaleDateString("en-US", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -55,7 +58,6 @@ export default async function ArticlePage({ params }: Props) {
   const suggestedArticles = await getMorePosts(resolvedParams.slug);
   
   const { frontmatter, content } = article;
-  const isOwn = frontmatter.source === "eigen";
   const ArticleImage = ({ id }: { id: string }) => {
     const image = frontmatter.images.find((item) => item.id === id);
 
@@ -88,7 +90,7 @@ export default async function ArticlePage({ params }: Props) {
           <header className="mb-10">
             <div className="mb-7 flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1 bg-accent px-2 py-0.5 font-mono text-[14px] uppercase tracking-[0.22em] text-card">
-                Eigene
+                Local
               </span>
               {frontmatter.category && (
                 <span className="font-mono text-sm uppercase tracking-[0.18em] text-white/80">
@@ -96,12 +98,12 @@ export default async function ArticlePage({ params }: Props) {
                 </span>
               )}
               <time className="font-mono text-sm tracking-wider text-white/80">
-                {formatDateDe(frontmatter.publishedAt)}
+                {formatDateEn(frontmatter.publishedAt)}
               </time>
               {frontmatter.readTime && (
                 <>
                   <span className="font-mono text-sm text-white/60">
-                    Extern
+                    ·
                   </span>
                   <span className="font-mono text-sm tracking-wider text-white/80">
                     {frontmatter.readTime}
@@ -133,12 +135,12 @@ export default async function ArticlePage({ params }: Props) {
               href="/"
               className="inline-flex items-center gap-2 border px-4 py-2 font-mono text-[14px] uppercase tracking-[0.2em] text-white transition-colors hover:border-accent hover:text-accent"
             >
-              Zurück zu Notizen
+              Back to articles
             </Link>
           </div>
         </div>
       </article>
-      <MoreArticles posts={suggestedArticles}/>
+      <MoreArticles posts={suggestedArticles} />
     </main>
   );
 }

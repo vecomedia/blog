@@ -1,0 +1,99 @@
+---
+title: "Fixing Incorrect Dice Face Detection in Godot 4"
+slug: "godot-dice-face-detection-error"
+publishedAt: "2026-09-04"
+date: "2026-09-04"
+featured: false
+tags: ["godot", "gdscript", "rigidbody3d", "3d"]
+excerpt: "Why the axis-to-value mapping of a rolled RigidBody3D die in Godot 4 can be consistently wrong, and how to find and fix it with a simple calibration."
+image: "https://images.unsplash.com/photo-1522617889820-47708e025180?w=1200&auto=format&fit=crop&q=80"
+imageAlt: "Several translucent dice resting side by side on a surface"
+category: "Godot"
+readTime: "4 min"
+---
+
+## The die in the log does not match the die in the game
+
+A 3D dice game in Godot 4 with `RigidBody3D` dice thrown using `apply_torque_impulse` can appear to work perfectly: the physics runs, the dice tumble and come to rest, and the log prints numbers. The problem is that those numbers do not match the face visible on the die mesh.
+
+> Dice1 currently reports a 3, but the visible face shows a 2.
+
+The tricky part is that the detection logic looks completely plausible. The values are not randomly wrong either—they are **consistently** wrong.
+
+### 1. Why it happens
+
+The face-detection logic calculates all six local axes for each die (`up`, `down`, `right`, `left`, `back`, `forward`) and uses a dot product to check which one aligns most closely with `Vector3.UP`:
+
+```gdscript
+func check_upward_side():
+    var forward = global_transform.basis.z
+    var back = -global_transform.basis.z
+    var right = global_transform.basis.x
+    var left = -global_transform.basis.x
+    var up = global_transform.basis.y
+    var down = -global_transform.basis.y
+
+    var sides = [up, down, right, left, back, forward]
+    var side_values = [1, 6, 3, 4, 5, 2] # Standard distribution
+
+    var max_dot = -1.0
+    var best_side_index = 0
+
+    for i in range(sides.size()):
+        var dot = sides[i].dot(Vector3.UP)
+        if dot > max_dot:
+            max_dot = dot
+            best_side_index = i
+
+    current_value = side_values[best_side_index]
+```
+
+The axis selection is mathematically correct—the problem is the `side_values` array. It assigns a die value to each axis based on an assumption about the die mesh's local orientation. That assumption only holds if the mesh and code use the same axis convention. After a glTF import, this is by no means guaranteed: exporters can rotate models during round-tripping in ways that differ from what you might expect while modeling, even if the model looks unchanged in the editor viewport.
+
+### 2. Make the mapping visible instead of guessing
+
+A debug log alone does not help when you do not know whether the logged value is correct. The reliable approach is a quick calibration: freeze the die, reset its rotation to `Vector3.ZERO`, and directly check which value is visible on each axis.
+
+```gdscript
+func calibrate_die():
+    freeze = true
+    sleeping = true
+    global_transform.origin = Vector3(global_transform.origin.x, 0.6, global_transform.origin.z)
+    rotation = Vector3.ZERO
+    await get_tree().process_frame
+    print("Position: ", global_transform.origin)
+    print("up (+Y): ", global_transform.basis.y)
+```
+
+Two details are easy to overlook:
+
+- With a `RigidBody3D`, setting only the rotation is not enough—the position must be correct too. For a `BoxShape3D` with a size of `1x1x1`, the center of the die must be at least at `Y = 0.5`; otherwise, the collision box clips through the floor and the die is invisible in the game, even though the log continues to print values.
+- A temporary calibration call in `_ready()` (for example, via `call_deferred`) must be removed after the test. Otherwise, the body stays `freeze = true`, and later `apply_torque_impulse()` calls when rolling the die will have no effect.
+
+### 3. Find the actual mapping and correct the array
+
+Instead of guessing across five dice at once, roll just one die and compare each result directly: which axis did the log select, and which value is actually visible?
+
+```gdscript
+var side_names = ["up", "down", "right", "left", "back", "forward"]
+print(name, " winning axis: ", side_names[best_side_index], " -> value: ", current_value)
+```
+
+Two test rolls were enough to reveal the pattern:
+
+| Axis | Code value | Actually visible |
+|---|---|---|
+| right | 3 | 2 |
+| left | 4 | 5 |
+
+The sum `2 + 5 = 7` confirms the standard rule for a die—opposite faces always add up to 7—and shows that this is a genuine swap, not a random error. The mesh had its X and Z axes (`right`/`left` and `forward`/`back`) swapped relative to the code's assumption, while `up`/`down` were correct. The fix is simple:
+
+```gdscript
+# before: [up, down, right, left, back, forward]
+var side_values = [1, 6, 3, 4, 5, 2]
+
+# after
+var side_values = [1, 6, 2, 5, 4, 3]
+```
+
+After the swap, the log matches the visible face on every roll—without touching the actual dot-product logic, which was correct from the start.

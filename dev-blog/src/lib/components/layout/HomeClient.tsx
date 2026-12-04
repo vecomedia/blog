@@ -1,25 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { Header, type ArticleFilter } from "@/lib/components/layout/header";
+import {
+  Header,
+  type ArticleFilter,
+} from "@/lib/components/layout/header";
 import { ArticleGrid } from "@/lib/components/articles/ArticleGrid";
 import { FeaturedArticleCard } from "@/lib/components/articles/FeaturedArticleCard";
 import { EmptyState } from "@/lib/components/ui/emptyState";
 import { ErrorState } from "@/lib/components/ui/errorState";
 import type { BlogPost } from "@/lib/schemas/blogPost";
 
-export function HomeClient({ posts, error }: { posts: BlogPost[]; error: string | null }) {
+interface HomeClientProps {
+  posts: BlogPost[];
+  error: string | null;
+}
+
+export function HomeClient({ posts, error }: HomeClientProps) {
   const [filter, setFilter] = useState<ArticleFilter>("all");
 
-  const filteredPosts = posts.filter((p) => {
+  const filteredPosts = posts.filter((post) => {
     if (filter === "all") return true;
-    return filter === "external" ? p.source === "extern" : p.source === "eigen";
+    return filter === "external"
+      ? post.source === "extern"
+      : post.source === "eigen";
   });
 
   const visibleFeatured = filteredPosts[0] ?? null;
   const visibleRest = filteredPosts.slice(1);
-  const externalCount = posts.filter((p) => p.source === "extern").length;
-  const internalCount = posts.filter((p) => p.source === "eigen").length;
+  const externalCount = posts.filter((post) => post.source === "extern").length;
+  const internalCount = posts.filter((post) => post.source === "eigen").length;
 
   return (
     <>

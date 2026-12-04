@@ -1,0 +1,76 @@
+---
+title: "Building a Blog Homepage: Combining Local Articles with an External News API"
+slug: "blog-homepage-api-aggregation-gnews"
+publishedAt: "2026-08-27"
+date: "2026-08-11"
+featured: false
+tags: ["nextjs", "typescript", "api"]
+excerpt: "How a Next.js homepage combines local MDX articles and external GNews articles into a unified, resilient article list using a shared schema."
+image: "https://images.unsplash.com/photo-1760548425425-e42e77fa38f1?fm=jpg&q=80&w=1600&auto=format&fit=crop"
+imageAlt: "Close-up of a screen displaying syntax-highlighted source code"
+category: "Next.js"
+readTime: "3 min"
+---
+
+## Two article sources, one blog homepage
+
+The blog needs to bring two very different data sources together on one homepage: locally written MDX articles and current news articles from an external API. The sources have completely different internal formats, but should appear to readers as one consistent, sorted list.
+
+### 1. A shared target format as a contract
+
+The key to combining the sources cleanly is a shared `BlogPost` schema that both can be mapped to. Whether an article comes from the file system or the news API, it ends up with the same fields, including `source: "eigen"` or `source: "extern"`. UI components only need to know about this one format; they never need to know where an article came from.
+
+### 2. Local articles: reading MDX files with frontmatter
+
+The local articles are stored as Markdown files in `content/articles`. `gray-matter` separates each file's frontmatter (title, date, tags, and so on) from its content:
+
+```typescript
+const raw = fs.readFileSync(fullPath, 'utf-8');
+const { data, content } = matter(raw);
+return { slug: filename.replace(/\.mdx?$/, ''), meta: data, content };
+```
+
+A small mapper function then converts this raw format into the shared `BlogPost` schema, including sensible fallback values for missing fields such as `excerpt` or `category`.
+
+### 3. External articles: querying the GNews API by category
+
+External articles come from the GNews API. Instead of using a single search term, the app has a fixed list of categories (`frontend`, `development`, `tech`, `ki`, `linux`, `typescript`), each mapped to a search term:
+
+```typescript
+export type NewsCategory = "frontend" | "development" | "tech" | "linux" | "ki" | "typescript";
+
+const NEWS_QUERIES: Record<NewsCategory, string> = {
+  frontend: "Frontend",
+  development: "Development",
+  tech: "Tech",
+  linux: "linux",
+  ki: "AI",
+  typescript: "typescript",
+};
+```
+
+`fetchAllExternalArticles` calls `fetchExternalArticles` for each category and runs all the requests in parallel with `Promise.all`. Each response is mapped to the same `BlogPost` format as the local articles by `mapToBlogPost`, then validated with `blogPostListSchema.parse` before leaving the API layer.
+
+The requests use Next.js's built-in fetch caching: `next: { revalidate: 21600 }` keeps results cached for six hours, rather than calling the external API on every page load and risking its rate limit.
+
+### 4. Combining sources without letting one block the other
+
+The homepage loads both sources with `Promise.allSettled` instead of `Promise.all`. The difference matters: if the external API fails (for example, because of a network error, rate limit, or missing API key), the page should still display local articles rather than failing completely:
+
+```typescript
+const [externalResult, localResult] = await Promise.allSettled([
+  fetchAllExternalArticles(),
+  Promise.resolve(getAllArticlesAsPosts()),
+]);
+
+const external = externalResult.status === "fulfilled" ? externalResult.value : [];
+const local = localResult.status === "fulfilled" ? localResult.value : [];
+
+const posts = [...local, ...external].sort(
+  (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+);
+```
+
+A general error state is shown only if both sources fail. Otherwise, the available articles are sorted by date, with the newest highlighted as the featured article and the rest displayed in a grid below.
+
+The result is a homepage that can withstand the failure of either data source while consistently rendering both article types—local and external—through a shared schema.

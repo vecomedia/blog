@@ -2,21 +2,14 @@
 import { z } from "zod";
 
 export const articleContentImageSchema = z.object({
-	id: z.string().min(1),
-	src: z.string().min(1),
-	alt: z.string().min(1),
+	id: z.string(),
+	src: z.string(),
+	alt: z.string(),
 	caption: z.string().optional(),
-	href: z
-		.string()
-		.optional()
-		.refine(
-			(value) =>
-				value === undefined ||
-				value.startsWith("https://") ||
-				(value.startsWith("/") && !value.startsWith("//")),
-			"Image links must use HTTPS or a local path",
-		),
+	href: z.string().optional(),
 });
+
+export type ArticleContentImage = z.infer<typeof articleContentImageSchema>;
 
 export const articleFrontmatterSchema = z.object({
 	title: z.string(),
@@ -34,4 +27,3 @@ export const articleFrontmatterSchema = z.object({
 });
  
 export type ArticleFrontmatter = z.infer<typeof articleFrontmatterSchema>;
-export type ArticleContentImage = z.infer<typeof articleContentImageSchema>;

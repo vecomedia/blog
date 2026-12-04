@@ -1,0 +1,111 @@
+---
+title: "Why useState and onClick Fail in Next.js Server Components"
+slug: "nextjs-server-client-components-usestate-error"
+publishedAt: "2026-09-24"
+date: "2026-09-24"
+featured: false
+tags: ["nextjs", "react", "typescript"]
+excerpt: "Why onClick handlers and useState do not work in the Next.js App Router by default—and how separating Server and Client Components solves the problem."
+image: "https://images.unsplash.com/photo-1516259762381-22954d7d3ad2?fm=jpg&q=60&w=3000&auto=format&fit=crop"
+imageAlt: "Screen displaying syntax-highlighted JavaScript source code"
+category: "Next.js"
+readTime: "5 min"
+---
+
+## The problem: a filter that does not filter
+
+While building my blog, I ran into a difference between SvelteKit and Next.js that was not immediately intuitive to me.
+
+In SvelteKit, I was used to a route consisting of, for example, a `+page.svelte` file for the interface and a `+page.server.ts` file for server-side logic. The separation is fairly direct: the page handles rendering and interaction, while `+page.server.ts` is responsible for server-side tasks.
+
+The Next.js App Router has a different structure. A `page.tsx` is a Server Component by default. To implement something like a filter bar with `onClick` and `useState`, I need a Client Component, which is then used inside the Server Component.
+
+This is exactly where I ran into a runtime error while building my blog. I had initially implemented the filter directly in my page with `onClick` and `useState`, without accounting for the way Next.js separates Server and Client Components.
+
+Compared with SvelteKit, I had to consider not only the distinction between `+page.svelte` and `+page.server.ts`, but also the Server/Client boundary at the level of individual components in Next.js. It was an interesting adjustment: the structure looks similar at first glance, but the responsibilities are distributed differently.
+
+> onFilterChange is not a function
+
+The error seems to occur where the function is called. The actual cause, however, lies elsewhere.
+
+### 1. The cause: a Server Component meets `useState`
+
+In the Next.js App Router, every component is a **Server Component** by default. It runs only on the server, can be `async`, and can load data directly—but it no longer has a connection to the browser once it has been rendered as HTML. There is no "afterward" in which anything can change.
+
+`useState`, by contrast, is a React Hook that needs exactly that: a place in the browser where state can be held over time and the component can be re-rendered when it changes. If `useState` accidentally ends up in a Server Component (for example, because the main component is `async function Home()`), it does not create state that actually works. The state setter being passed along is not a real function, which is why the call fails.
+
+It is not enough to put `useState` in the same file that also loads data from the server (for example, through several `fetch` calls in an `async` function). A file is responsible for either the server or the client, not both at once.
+
+### 2. The solution: split the Server and Client Components
+
+The separation uses two files with clearly defined responsibilities.
+
+The **Server Component** remains responsible for loading data and has no interactivity:
+
+```tsx
+// app/page.tsx
+import { HomeClient } from "@/lib/components/layout/HomeClient";
+
+async function getPosts() {
+  // Fetch data, e.g. through fetch or an API function
+  // ...
+  return { posts, error };
+}
+
+export default async function Home() {
+  const { posts, error } = await getPosts();
+  return <HomeClient posts={posts} error={error} />;
+}
+```
+
+The **Client Component** handles interactivity. It is marked with the `"use client"` directive at the very top of the file and receives the already-loaded data as props:
+
+```tsx
+// lib/components/layout/HomeClient.tsx
+"use client";
+
+import { useState } from "react";
+import { Header, type ArticleFilter } from "@/lib/components/layout/header";
+
+export function HomeClient({ posts, error }) {
+  const [filter, setFilter] = useState<ArticleFilter>("all");
+
+  const filteredPosts = posts.filter((p) => {
+    if (filter === "all") return true;
+    return filter === "external" ? p.source === "extern" : p.source === "eigen";
+  });
+
+  return (
+    <>
+      <Header
+        totalCount={posts.length}
+        activeFilter={filter}
+        onFilterChange={setFilter}
+      />
+      {/* remaining markup */}
+    </>
+  );
+}
+```
+
+Data now flows in one direction: the server loads it and passes the finished data as props; the client handles state and user interaction. `setFilter` is now a real state setter, and the button's `onClick` handler works as expected.
+
+### 3. Update the Header component accordingly
+
+For the filter buttons to work, the `Header` component needs two additional props: the currently active filter and a callback for changing it.
+
+```tsx
+interface HeaderProps {
+  totalCount: number;
+  externalCount: number;
+  internalCount: number;
+  activeFilter: ArticleFilter;
+  onFilterChange: (filter: ArticleFilter) => void;
+}
+```
+
+The three buttons can then be generated from an array instead of being duplicated individually. The active state is controlled with a simple comparison (`activeFilter === key`) rather than being hard-coded into a single button's CSS classes.
+
+## Conclusion
+
+The rule of thumb for the App Router: a file is responsible either for the server (data fetching, `async`, no Hooks) or the client (`"use client"`, Hooks, event handlers)—never both. If an error such as "X is not a function" occurs for a prop that should be a state setter or callback, first check whether the component holding the state is actually marked as a Client Component.

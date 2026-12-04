@@ -48,7 +48,7 @@ function toBlogPost(article: LocalArticle): BlogPost {
   return {
     id: article.slug,
     slug: article.slug,
-    title: article.meta.title ?? "Unbenannter Artikel",
+    title: article.meta.title ?? "Untitled article",
     excerpt: article.meta.excerpt ?? "",
     image: article.meta.image ?? "",
     imageAlt: article.meta.imageAlt ?? "",

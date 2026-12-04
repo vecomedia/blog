@@ -57,7 +57,7 @@ export function FeaturedArticleCard({ post }: FeaturedArticleCardProps) {
             <span className="font-mono text-[12px] tracking-wider text-muted-foreground">{post.readTime}</span>
           </div>
           <span className="flex items-center gap-1.5 font-mono text-[12px] uppercase tracking-[0.2em] text-accent transition-all duration-200 group-hover:gap-2.5">
-            Lesen
+            Read
           </span>
         </div>
       </div>

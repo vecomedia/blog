@@ -1,0 +1,147 @@
+---
+title: "Organizing a Kanban Board with SvelteKit"
+slug: "sveltekit-kanban-board-organization"
+publishedAt: "2026-09-23"
+date: "2026-09-23"
+featured: false
+tags: ["sveltekit", "svelte5", "typescript", "zod"]
+excerpt: "How I built a simple Kanban board for my own development tasks with SvelteKit, Zod, and native HTML5 drag and drop."
+image: "https://images.unsplash.com/photo-1760548425425-e42e77fa38f1?fm=jpg&q=60&w=1600&auto=format&fit=crop&ixlib=rb-4.1.0"
+imageAlt: "Close-up of a dark code editor displaying syntax-highlighted JavaScript"
+category: "SvelteKit"
+readTime: "5 min"
+---
+
+## A Kanban board for personal development tasks
+
+I wanted a small tool to collect my own tasks—refactoring, organization, and programming work—in a proper board with columns and drag and drop, instead of keeping them in a loose notes app. Essentially, a private **DevBoard**: SvelteKit for both backend and frontend, Zod for validation, and a simple JSON file for storage. No framework overkill, just a pragmatic architecture.
+
+https://github.com/vecomedia/devboard
+
+### Data model with Zod
+
+The first step was to define the shape of a task—not as a TypeScript interface, but as a Zod schema from which the type can be inferred automatically. That way, the shape exists in only one place:
+
+```ts
+export const TaskCategory = z.enum(['Refactoring', 'Organization']);
+export const TaskPriority = z.enum(['Low', 'Mid', 'High']);
+export const TaskStatus = z.enum(['Todo', 'In Progress', 'Done']);
+
+export const TaskSchema = z.object({
+  id: z.string(),
+  title: z.string().min(1, 'Title is required'),
+  description: z.string().optional().default(''),
+  category: TaskCategory,
+  priority: TaskPriority,
+  status: TaskStatus,
+  createdAt: z.coerce.date(),
+});
+
+export type Task = z.infer<typeof TaskSchema>;
+```
+
+Creating a task uses a derived schema without `id` and `createdAt`, since both fields are generated on the server:
+
+```ts
+export const NewTaskSchema = TaskSchema.omit({ id: true, createdAt: true });
+```
+
+Before saving, every form submission is passed through `NewTaskSchema.safeParse(...)`. Invalid data never reaches the storage layer.
+
+### Board layout and columns
+
+The board groups tasks client-side into three columns by status (Todo, In Progress, Done). Svelte 5 Runes make it straightforward to express this as derived state:
+
+```ts
+let tasksByStatus = $derived(
+  Object.fromEntries(
+    STATUSES.map((status) => [status, filteredTasks.filter((t) => t.status === status)])
+  )
+);
+```
+
+There are also category filter chips and a small statistics bar showing how tasks are distributed across the three statuses—all calculated with `$derived` values, without manually recalculating after every change.
+
+### Creating tasks
+
+New tasks are created through a modal with a standard SvelteKit form, progressively enhanced with `use:enhance`. The associated form action validates the raw `FormData` and only passes it on after successful validation:
+
+```ts
+createTask: async ({ request }) => {
+  const formData = await request.formData();
+  const raw = {
+    title: formData.get('title'),
+    description: formData.get('description'),
+    category: formData.get('category'),
+    priority: formData.get('priority'),
+    status: formData.get('status'),
+  };
+
+  const result = NewTaskSchema.safeParse(raw);
+  if (!result.success) {
+    return fail(400, { data: raw, errors: result.error.flatten().fieldErrors });
+  }
+
+  const task = { id: randomUUID(), createdAt: new Date(), ...result.data };
+  await createTask(task);
+  return { success: true, task };
+}
+```
+
+Validation errors are returned as part of the `form` object and displayed directly below the corresponding field.
+
+### Drag and drop to change status
+
+A task's status can be changed by dragging it between columns—no external library required, just native HTML5 drag events:
+
+```svelte
+<article
+  draggable="true"
+  ondragstart={() => handleDragStart(task.id)}
+  ondragend={handleDragEnd}
+>
+```
+
+Each column is also a drop target. When a task is dropped, a `FormData` object containing its `id` and new `status` is sent to a dedicated form action:
+
+```ts
+moveTask: async ({ request }) => {
+  const formData = await request.formData();
+  const id = formData.get('id');
+  const status = formData.get('status');
+
+  const result = TaskStatus.safeParse(status);
+  if (!result.success) {
+    return fail(400, { error: 'Invalid status' });
+  }
+
+  await updateTaskStatus(id as string, result.data);
+  return { success: true };
+}
+```
+
+Currently, the page reloads completely after a successful drop (`location.reload()`). It works, but is not the most elegant solution. Switching to SvelteKit's built-in invalidation is on the list of future improvements.
+
+### Persistence in a JSON file
+
+For a single-person tool, a flat JSON file that is rewritten after every change is enough for now:
+
+```ts
+const dataFile = path.resolve('static/tasks.json');
+
+export async function getTasks(): Promise<Task[]> {
+  const file = await readFile(dataFile, 'utf-8');
+  return file.trim() ? JSON.parse(file) : [];
+}
+
+export async function createTask(task: Task) {
+  const tasks = await getTasks();
+  tasks.push(task);
+  await writeFile(dataFile, JSON.stringify(tasks, null, 2), 'utf-8');
+  return task;
+}
+```
+
+There is a clear drawback if multiple people use the tool: there is no locking, so simultaneous writes could overwrite each other. For the current use case—a local tool for managing a personal task list—the JSON file is a temporary solution that can be replaced with a database later if needed.
+
+That gives the project its foundation: create tasks, filter them, move them between columns with drag and drop, and validate and persist everything with type safety. The next part will cover editing existing tasks.
