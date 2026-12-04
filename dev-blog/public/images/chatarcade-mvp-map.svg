@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="background" x1="120" y1="40" x2="1050" y2="630" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#171923"/>
+      <stop offset="1" stop-color="#25283A"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="72" y1="0" x2="1128" y2="630" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A78BFA"/>
+      <stop offset="1" stop-color="#67E8F9"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" rx="28" fill="url(#background)"/>
+  <circle cx="1040" cy="88" r="160" fill="#A78BFA" fill-opacity=".08"/>
+  <circle cx="150" cy="600" r="220" fill="#67E8F9" fill-opacity=".06"/>
+  <text x="72" y="82" fill="#A5B4FC" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="4">CHATARCADE / PROJECT 01</text>
+  <text x="72" y="154" fill="#F8FAFC" font-family="Arial, sans-serif" font-size="46" font-weight="700">A small game.</text>
+  <text x="72" y="210" fill="#F8FAFC" font-family="Arial, sans-serif" font-size="46" font-weight="700">A real trust boundary.</text>
+  <text x="72" y="250" fill="#AAB2C5" font-family="Arial, sans-serif" font-size="20">Defining the first Twitch Extension MVP</text>
+
+  <rect x="72" y="328" width="285" height="176" rx="18" fill="#202435" stroke="#42485E" stroke-width="2"/>
+  <text x="102" y="370" fill="#67E8F9" font-family="Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="2">INPUT</text>
+  <text x="102" y="414" fill="#F8FAFC" font-family="Arial, sans-serif" font-size="26" font-weight="700">Twitch chat</text>
+  <text x="102" y="452" fill="#AAB2C5" font-family="Arial, sans-serif" font-size="17">Challenge and accept</text>
+  <text x="102" y="478" fill="#AAB2C5" font-family="Arial, sans-serif" font-size="17">a duel</text>
+
+  <path d="M377 416H434" stroke="url(#accent)" stroke-width="4" stroke-linecap="round"/>
+  <path d="m423 405 12 11-12 11" stroke="url(#accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="457" y="328" width="285" height="176" rx="18" fill="#202435" stroke="#42485E" stroke-width="2"/>
+  <text x="487" y="370" fill="#A78BFA" font-family="Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="2">PLAYER ACTION</text>
+  <text x="487" y="414" fill="#F8FAFC" font-family="Arial, sans-serif" font-size="26" font-weight="700">Extension panel</text>
+  <text x="487" y="452" fill="#AAB2C5" font-family="Arial, sans-serif" font-size="17">Authorize and submit</text>
+  <text x="487" y="478" fill="#AAB2C5" font-family="Arial, sans-serif" font-size="17">a private move</text>
+
+  <path d="M762 416H819" stroke="url(#accent)" stroke-width="4" stroke-linecap="round"/>
+  <path d="m808 405 12 11-12 11" stroke="url(#accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="842" y="328" width="285" height="176" rx="18" fill="#202435" stroke="#42485E" stroke-width="2"/>
+  <text x="872" y="370" fill="#67E8F9" font-family="Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="2">TRUST BOUNDARY</text>
+  <text x="872" y="414" fill="#F8FAFC" font-family="Arial, sans-serif" font-size="26" font-weight="700">Game Service</text>
+  <text x="872" y="452" fill="#AAB2C5" font-family="Arial, sans-serif" font-size="17">Verify, scope, resolve</text>
+  <text x="872" y="478" fill="#AAB2C5" font-family="Arial, sans-serif" font-size="17">and reveal the result</text>
+
+  <text x="72" y="570" fill="#778198" font-family="Arial, sans-serif" font-size="15" letter-spacing="1">CHATARCADE MVP · ONE CHANNEL · ONE COMPLETE ROUND</text>
+</svg>

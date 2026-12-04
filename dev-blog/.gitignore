@@ -42,3 +42,8 @@ next-env.d.ts
 
 #files
 /public
+!/public/
+/public/*
+!/public/images/
+/public/images/*
+!/public/images/chatarcade-mvp-map.svg
