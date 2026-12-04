@@ -38,7 +38,7 @@ export function MoreArticles({ posts }: MoreArticlesProps) {
               className="block rounded-[2px] border border-[#f0ead6]/20 bg-[#0b0f1a] p-5 text-[#f0ead6] no-underline transition duration-200 hover:-translate-y-0.5 hover:border-[#f0ead6]/55"
             >
               <div className="mb-2 flex flex-wrap gap-1.5">
-                <span className="rounded-[2px] border border-[#0b0f1a]/20 px-[5px] py-px text-[0.55rem] tracking-[0.1em] text-[#0b0f1a] uppercase">
+                <span className="rounded-[2px] border border-[#fff]/20 px-[5px] py-px text-[0.55rem] tracking-[0.1em] text-[#fff] uppercase">
                   {isExternal ? "EXTERNAL" : "ARTICLE"}
                 </span>
                 {post.tags?.filter((tag) => tag.trim()).slice(0, 2).map((tag) => (
@@ -51,11 +51,11 @@ export function MoreArticles({ posts }: MoreArticlesProps) {
                 ))}
               </div>
 
-              <p className="mb-1.5 text-[0.95rem] font-extrabold leading-[1.2] text-[#0b0f1a]">
+              <p className="mb-1.5 text-[0.95rem] font-extrabold leading-[1.2] text-[#fff]">
                 {post.title}
               </p>
 
-              <p className="text-[0.58rem] text-[#0b0f1a]/45">
+              <p className="text-[0.98rem] text-[#fff]/45">
                 {formattedDate} {post.readTime ? `· ${post.readTime}` : ""}
               </p>
             </Link>

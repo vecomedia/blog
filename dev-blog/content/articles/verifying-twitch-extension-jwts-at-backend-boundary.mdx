@@ -1,0 +1,108 @@
+---
+title: "Verifying Twitch Extension JWTs at the Backend Boundary"
+slug: "verifying-twitch-extension-jwts-at-backend-boundary"
+publishedAt: "2026-12-04"
+date: "2026-12-04"
+featured: false
+tags: ["twitch", "jwt", "security", "typescript", "sveltekit"]
+excerpt: "How ChatArcade passes Twitch's short-lived Extension JWT to the Game Service, verifies it with a server-only secret, and separates a valid Extension session from a known player identity."
+category: "Twitch"
+readTime: "6 min"
+---
+
+In the [previous post on defining ChatArcade's MVP](/articles/chatarcade-assumptions-and-mvp), I described the deliberately small first version: one complete Rock Paper Scissors duel inside a Twitch Extension. Before the Game Service can decide which duel a viewer may see or update, it needs to know that the request really came with a valid Extension token.
+
+The important boundary is the backend. The panel can forward a token from Twitch, but it must not decide for itself that the token is trustworthy.
+
+## From Twitch's Helper to the Game Service
+
+When Twitch authorizes the panel, the Extension Helper calls the panel's authorization callback with a short-lived JWT. ChatArcade keeps that token in the panel and sends it to the Game Service in the standard `Authorization` header:
+
+```http
+Authorization: Bearer <extension-jwt>
+```
+
+The browser is carrying the credential, not verifying it. A JWT can be decoded without knowing its signing key, so reading its claims in the frontend would not prove who issued it or whether it has been changed. The Game Service must verify the signature before it uses the claims.
+
+## What the verifier actually does
+
+ChatArcade's `verifyExtensionToken` accepts the Authorization header, extracts the Bearer token, and verifies it in the Game Service. The implementation is in `apps/game-service/src/extention-auth.ts` (the filename uses that spelling):
+
+```typescript
+export async function verifyExtensionToken(
+  authorizationHeader: string | undefined
+): Promise<TwitchExtensionPayload> {
+  if (!authorizationHeader?.startsWith('Bearer ')) {
+    throw new Error('Missing or invalid Authorization header.');
+  }
+
+  const token = authorizationHeader.slice('Bearer '.length).trim();
+
+  if (!token) {
+    throw new Error('Missing Extension JWT.');
+  }
+
+  const { payload } = await jwtVerify(token, getExtensionSecret(), {
+    algorithms: ['HS256']
+  });
+
+  if (
+    typeof payload.channel_id !== 'string' ||
+    typeof payload.opaque_user_id !== 'string' ||
+    typeof payload.role !== 'string' ||
+    (payload.user_id !== undefined &&
+      payload.user_id !== null &&
+      typeof payload.user_id !== 'string')
+  ) {
+    throw new Error('Invalid Twitch Extension JWT payload.');
+  }
+
+  return payload as TwitchExtensionPayload;
+}
+```
+
+`jwtVerify` checks the signature using the key returned by `getExtensionSecret`, and the options restrict verification to `HS256`. The helper reads `TWITCH_EXTENSION_SECRET` from the Game Service environment and decodes its Base64 value. That secret belongs on the server only: it must not be sent to the browser or exposed through a `VITE_` variable. The Twitch Client ID is not a substitute for this signing secret.
+
+The verifier also checks the shape of the claims the service expects. It requires `channel_id`, `opaque_user_id`, and `role` to be strings; `user_id` may be absent, `null`, or a string. This is deliberate: Twitch may not include a user ID until the viewer has approved identity sharing.
+
+One detail worth documenting precisely is what the current code does not configure. The `jwtVerify` call explicitly restricts the algorithm, but it does not pass expected issuer or audience options. I should not claim those checks are happening unless the implementation adds and tests them against Twitch's documented token format.
+
+## A valid token is not the whole authorization decision
+
+Verifying the token establishes that the request has a valid Extension JWT under the configured key. Individual endpoints still need to decide what that viewer can do.
+
+For example, `/active-duel` checks that the channel ID is numeric, then looks up a duel for the token's `user_id` and `channel_id`. If identity has not been shared, it returns no active duel. The move-submission route requires a numeric `user_id` as well as a valid channel ID. The service is not simply trusting a user ID supplied in the request body or a display name supplied by the panel.
+
+This distinction matters in the UI too. A panel can be authorized by Twitch while still lacking the identity needed to join a duel. Authentication answers, “Was this token signed by the Extension's secret?” Identity sharing answers, “Which Twitch user should this game request be associated with?” They are related, but they are not interchangeable.
+
+## Debug without exposing the credential
+
+ChatArcade includes an optional panel diagnostic path that sends the token to `/extension-auth-test` and shows whether the Game Service accepted or rejected it. It reports a status; it does not need to print the JWT. That makes it possible to distinguish an authorization problem from a later game-state problem without copying a live credential into logs or screenshots.
+
+If a request is rejected, the useful checks are the Authorization header format, whether Twitch supplied a token, and whether the Game Service has the matching Extension secret configured. The token itself is not useful debug output and should stay private.
+
+## What I learned
+
+The frontend is allowed to transport an Extension JWT, but the backend owns the decision to trust it. Keeping that boundary explicit makes the rest of the game easier to reason about: verify the signature first, validate the claims the route needs, and then scope the action to the authenticated user and channel.
+
+It also stopped me from treating “the panel is authorized” and “the player is identified” as the same state. The next article in the series will focus on Twitch identity sharing and how that missing `user_id` affects the player's path into a duel.
+
+## Sources and further reading
+
+-  [Twitch Extensions Reference]<a href="https://dev.twitch.tv/docs/extensions/reference"
+   target="_blank"
+   className="font-medium text-emerald-300 underline decoration-emerald-300/70 underline-offset-4 hover:text-emerald-200"
+   rel="noopener noreferrer"> JWT claims and Extension Helper properties.</a>
+- [Twitch Required Technical Background]<a href="https://dev.twitch.tv/docs/extensions/required-technical-background" target="_blank"
+   className="font-medium text-emerald-300 underline decoration-emerald-300/70 underline-offset-4 hover:text-emerald-200"
+   rel="noopener noreferrer"> — Twitch JWT authentication.</a>
+- [Twitch Building Extensions]<a href="https://dev.twitch.tv/docs/extensions/building" target="_blank"
+   className="font-medium text-emerald-300 underline decoration-emerald-300/70 underline-offset-4 hover:text-emerald-200"
+   rel="noopener noreferrer"> — secret management, expiration, and rotation.</a>
+- [jose `jwtVerify` documentation]<a href="https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md" target="_blank"
+   className="font-medium text-emerald-300 underline decoration-emerald-300/70 underline-offset-4 hover:text-emerald-200"
+   rel="noopener noreferrer"> — JWT verification API.</a>
+- [RFC 7519: JSON Web Token (JWT)]<a href="https://www.rfc-editor.org/rfc/rfc7519" target="_blank" className="font-medium text-emerald-300 underline decoration-emerald-300/70 underline-offset-4 hover:text-emerald-200"
+   rel="noopener noreferrer"> — the JWT specification.</a>
+- [RFC 8725: JSON Web Token Best Current Practices]<a href="https://www.rfc-editor.org/rfc/rfc8725" target="_blank" className="font-medium text-emerald-300 underline decoration-emerald-300/70 underline-offset-4 hover:text-emerald-200"
+   rel="noopener noreferrer"> — security guidance for JWT deployments.</a>
